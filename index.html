@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MIDC OPD Consultation</title>
+  <!-- SheetJS for local Excel generation -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --primary-hover: #172554;
+      --accent: #0284c7;
+      --accent-hover: #0369a1;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #ef4444;
+      --success: #10b981;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); margin: 0; padding: 12px; }
+    .container { max-width: 680px; margin: 0 auto; padding-bottom: 40px; }
+    
+    .header { text-align: center; margin-bottom: 16px; padding: 14px; background: var(--card); border-radius: 12px; border: 1px solid var(--border); }
+    .header h1 { margin: 0; font-size: 1.25rem; color: var(--primary); }
+    .header p { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .card { background: var(--card); padding: 16px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 12px; color: var(--primary); display: flex; justify-content: space-between; align-items: center; }
+
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    input, textarea { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; }
+    input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+
+    .search-row { display: flex; gap: 8px; }
+    .btn { cursor: pointer; border: none; border-radius: 8px; font-weight: 600; padding: 10px 14px; font-size: 0.88rem; transition: background 0.15s; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:active { background: var(--primary-hover); }
+    .btn-secondary { background: #e2e8f0; color: var(--text); }
+    .btn-accent { background: var(--accent); color: white; }
+    .btn-accent:active { background: var(--accent-hover); }
+    .btn-danger { background: var(--danger); color: white; padding: 6px 10px; font-size: 0.78rem; }
+    .btn-block { width: 100%; padding: 14px; font-size: 1rem; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .rx-item { background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+    .rx-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; font-weight: bold; color: var(--text-muted); }
+
+    .status-msg { font-size: 0.82rem; margin-top: 6px; font-weight: 500; }
+    .status-success { color: var(--success); }
+    .status-error { color: var(--danger); }
+    .status-warning { color: var(--warning); }
+    
+    .sync-card { text-align: center; padding: 12px; border-radius: 8px; margin-top: 12px; display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Detention Center Medical Clinic</h1>
+      <p>OPD Consultation & Record Synchronizer</p>
+    </div>
+
+    <!-- Detainee Search & Info -->
+    <div class="card">
+      <div class="card-title">1. Detainee Identification</div>
+      <div class="form-group">
+        <label for="detaineeId">Detainee Number</label>
+        <div class="search-row">
+          <input type="text" id="detaineeId" placeholder="e.g. DET-0042" />
+          <button type="button" class="btn btn-primary" onclick="lookupDetainee()">Lookup</button>
+        </div>
+        <div id="lookupStatus" class="status-msg"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="fullName">Full Name</label>
+        <input type="text" id="fullName" placeholder="Auto-populated / Editable" />
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group">
+          <label for="nationality">Nationality</label>
+          <input type="text" id="nationality" placeholder="Auto-populated" />
+        </div>
+        <div class="form-group">
+          <label for="passport">Passport No.</label>
+          <input type="text" id="passport" placeholder="Auto-populated" />
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="address">Address / Ward (MIDC)</label>
+        <input type="text" id="address" placeholder="e.g. Block B, Room 12" />
+      </div>
+    </div>
+
+    <!-- Clinical Details -->
+    <div class="card">
+      <div class="card-title">2. Clinical Evaluation</div>
+      <div class="form-group">
+        <label for="chiefComplaints">C/O (Chief Complaints)</label>
+        <textarea id="chiefComplaints" rows="2" placeholder="e.g. Fever x 3 days, dry cough, sore throat"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="diagnosis">Diagnosis</label>
+        <textarea id="diagnosis" rows="2" placeholder="e.g. Upper Respiratory Tract Infection (URTI)"></textarea>
+      </div>
+    </div>
+
+    <!-- Prescriptions -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. Prescription List</span>
+        <button type="button" class="btn btn-secondary" onclick="addMedicationRow()" style="font-size: 0.78rem; padding: 4px 8px;">+ Add Drug</button>
+      </div>
+      <div id="rxList"></div>
+    </div>
+
+    <!-- Submit & Export -->
+    <button id="submitBtn" class="btn btn-accent btn-block" onclick="saveAndExport()">
+      💾 Log to Sheet & Download Excel (.xlsx)
+    </button>
+    <div id="submitStatus" class="status-msg" style="text-align: center; margin-top: 8px;"></div>
+  </div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx2w3z5J-P9lpH8Z9cyrLbomKaH5pDLlIf1-65YGVxFCgdQHm_XIeY_c-f2SEdSing_/exec";
+
+    window.onload = function() {
+      addMedicationRow();
+    };
+
+    function lookupDetainee() {
+      const id = document.getElementById('detaineeId').value.trim();
+      const statusEl = document.getElementById('lookupStatus');
+      if (!id) {
+        statusEl.className = 'status-msg status-error';
+        statusEl.textContent = 'Please enter a detainee number.';
+        return;
+      }
+
+      statusEl.className = 'status-msg';
+      statusEl.textContent = 'Searching database...';
+
+      fetch(`${SCRIPT_URL}?action=lookup&id=${encodeURIComponent(id)}`)
+        .then(res => res.json())
+        .then(res => {
+          if (res.status === 'success' && res.found) {
+            document.getElementById('fullName').value = res.data.name || '';
+            document.getElementById('nationality').value = res.data.nationality || '';
+            document.getElementById('passport').value = res.data.passport || '';
+            document.getElementById('address').value = res.data.address || '';
+            statusEl.className = 'status-msg status-success';
+            statusEl.textContent = '✓ Detainee record found.';
+          } else {
+            statusEl.className = 'status-msg status-error';
+            statusEl.textContent = 'Detainee not found. Please fill in details manually.';
+          }
+        })
+        .catch(err => {
+          console.error(err);
+          statusEl.className = 'status-msg status-error';
+          statusEl.textContent = 'Network error. Fill details manually if offline.';
+        });
+    }
+
+    function addMedicationRow() {
+      const container = document.getElementById('rxList');
+      const rowId = 'rx_' + Date.now();
+      const item = document.createElement('div');
+      item.className = 'rx-item';
+      item.id = rowId;
+      item.innerHTML = `
+        <div class="rx-header">
+          <span>Medication Item</span>
+          <button type="button" class="btn btn-danger" onclick="removeMedicationRow('${rowId}')">Remove</button>
+        </div>
+        <div class="form-group">
+          <input type="text" class="med-name" placeholder="Medicine name & strength (e.g. Tab. Paracetamol 500mg)" />
+        </div>
+        <div class="grid-2">
+          <input type="text" class="med-dosage" placeholder="Dosage / Freq (e.g. 1 TDS)" />
+          <input type="text" class="med-duration" placeholder="Duration (e.g. 5 days)" />
+        </div>
+        <div class="form-group" style="margin-top: 6px; margin-bottom: 0;">
+          <input type="text" class="med-instructions" placeholder="Instructions (e.g. After food)" />
+        </div>
+      `;
+      container.appendChild(item);
+    }
+
+    function removeMedicationRow(id) {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    }
+
+    async function saveAndExport() {
+      const submitBtn = document.getElementById('submitBtn');
+      const statusEl = document.getElementById('submitStatus');
+
+      const detaineeId = document.getElementById('detaineeId').value.trim() || 'N/A';
+      const name = document.getElementById('fullName').value.trim() || 'N/A';
+      const nationality = document.getElementById('nationality').value.trim() || 'N/A';
+      const passport = document.getElementById('passport').value.trim() || 'N/A';
+      const address = document.getElementById('address').value.trim() || 'N/A';
+      const chiefComplaints = document.getElementById('chiefComplaints').value.trim() || 'N/A';
+      const diagnosis = document.getElementById('diagnosis').value.trim() || 'N/A';
+      
+      const consultDate = new Date().toLocaleDateString('en-GB');
+      const consultTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+      // Gather prescriptions
+      const rxItems = [];
+      const rxSummaryList = [];
+      
+      document.querySelectorAll('.rx-item').forEach((row, idx) => {
+        const drug = row.querySelector('.med-name').value.trim();
+        const dose = row.querySelector('.med-dosage').value.trim();
+        const dur = row.querySelector('.med-duration').value.trim();
+        const inst = row.querySelector('.med-instructions').value.trim();
+        if (drug || dose) {
+          rxItems.push({
+            no: idx + 1,
+            drug: drug,
+            dosage: dose,
+            duration: dur,
+            instructions: inst
+          });
+          rxSummaryList.push(`${idx + 1}. ${drug} | ${dose} | ${dur} | ${inst}`);
+        }
+      });
+
+      const prescriptionsFormatted = rxSummaryList.length > 0 ? rxSummaryList.join('\n') : 'None';
+
+      // 1. Trigger Excel Download immediately
+      try {
+        downloadExcelFile({
+          detaineeId, name, nationality, passport, address,
+          chiefComplaints, diagnosis, consultDate, consultTime, rxItems
+        });
+      } catch (e) {
+        console.error("Excel generation error:", e);
+      }
+
+      // 2. Log to Google Sheet
+      submitBtn.disabled = true;
+      statusEl.className = 'status-msg status-warning';
+      statusEl.textContent = 'Excel downloaded. Saving to Google Sheet log...';
+
+      const payload = {
+        detaineeId,
+        name,
+        nationality,
+        passport,
+        address,
+        chiefComplaints,
+        diagnosis,
+        prescriptionsFormatted
+      };
+
+      try {
+        const response = await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors', // Standard bypass for Apps Script CORS redirect
+          headers: { 'Content-Type': 'text/plain' },
+          body: JSON.stringify(payload)
+        });
+
+        statusEl.className = 'status-msg status-success';
+        statusEl.textContent = '✓ Successfully logged to Google Sheet & Excel saved!';
+      } catch (err) {
+        console.error(err);
+        statusEl.className = 'status-msg status-error';
+        statusEl.textContent = 'Excel downloaded, but Google Sheet logging failed. Check network connection.';
+      } finally {
+        submitBtn.disabled = false;
+      }
+    }
+
+    function downloadExcelFile(data) {
+      const wsData = [
+        ["DETENTION CENTER MEDICAL CLINIC - OPD CONSULTATION"],
+        ["Date & Time", `${data.consultDate} ${data.consultTime}`],
+        [],
+        ["1. DETAINEE INFORMATION"],
+        ["Detainee Number", data.detaineeId, "Passport No.", data.passport],
+        ["Full Name", data.name, "Nationality", data.nationality],
+        ["Address (MIDC)", data.address],
+        [],
+        ["2. CLINICAL FINDINGS"],
+        ["Chief Complaints (C/O)", data.chiefComplaints],
+        ["Diagnosis", data.diagnosis],
+        [],
+        ["3. PRESCRIPTION LIST"],
+        ["#", "Medication / Drug Name", "Dosage / Frequency", "Duration", "Special Instructions"]
+      ];
+
+      if (data.rxItems.length > 0) {
+        data.rxItems.forEach(item => {
+          wsData.push([item.no, item.drug, item.dosage, item.duration, item.instructions]);
+        });
+      } else {
+        wsData.push(["-", "No medications prescribed", "-", "-", "-"]);
+      }
+
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(wsData);
+
+      ws['!cols'] = [
+        { wch: 6 },
+        { wch: 32 },
+        { wch: 22 },
+        { wch: 18 },
+        { wch: 28 }
+      ];
+
+      XLSX.utils.book_append_sheet(wb, ws, "OPD_Record");
+
+      const safeId = data.detaineeId.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const fileName = `OPD_${safeId}_${data.consultDate.replace(/\//g, '-')}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+    }
+  </script>
+</body>
+</html>
